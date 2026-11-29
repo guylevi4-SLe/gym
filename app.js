@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '21.29';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
+const APP_VERSION = '21.30';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
 
 /* ================= Storage (IndexedDB) ================= */
 
@@ -714,7 +714,6 @@ function entryCard(e, i) {
       </div>
       ${photos[ex.id] ? `<button class="del-set" data-act="photo-open" data-id="${ex.id}" aria-label="תמונה">${ico('camera')}</button>` : ''}
       <button class="del-set" data-act="entry-menu" data-i="${i}" aria-label="אפשרויות">${ico('more')}</button>
-      <button class="skip-x" data-act="entry-x" data-i="${i}" aria-label="הורד מהאימון">${ico('x')}</button>
     </div>
     ${machineClock(e, i)}
     ${timed(kind) ? timedFields(e, i, fields, cols) : `<table class="sets">
@@ -1749,15 +1748,6 @@ const actions = {
     const a = myActive(), ex = exById(d.id);
     a.skip = [...new Set([...(a.skip || []), d.id])];
     save(); render(); toast(`${ex?.name || 'המכשיר'} הורד מהאימון הזה`);
-  },
-  // X on a machine in the workout: asks first only if something was already logged on it
-  'entry-x': async d => {
-    const a = myActive(), i = +d.i, e = a.entries[i];
-    if (!e) return;
-    if ((e.sets.some(s => s.done) || e.ms || e.on) && !await ask(`להוריד את ${exById(e.exerciseId)?.name || 'המכשיר'} מהאימון? מה שרשמת עליו לא יישמר.`, 'הורד')) return;
-    a.entries.splice(i, 1);
-    if (!a.entries.some(x => x.exerciseId === e.exerciseId)) a.skip = [...new Set([...(a.skip || []), e.exerciseId])];
-    save(); render();
   },
   'entry-remove': d => { myActive().entries.splice(+d.i, 1); ui.modal = null; save(); render(); },
   'add-set': d => {
