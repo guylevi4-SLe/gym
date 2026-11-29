@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '21.31';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
+const APP_VERSION = '21.32';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
 
 /* ================= Storage (IndexedDB) ================= */
 
@@ -540,8 +540,10 @@ function screenStartList(f) {
   const list = focusList(f);
   if (!focusName(f)) { go('#/start'); return ''; }
   // A routine's machines can be taken off today's workout already here, before it starts (the routine stays as it is)
-  if (ui.startSkip?.f !== f) ui.startSkip = { f, ids: [] };
+  if (ui.startSkip?.f !== f) ui.startSkip = { f, ids: [], add: [] };
   const skip = new Set(ui.startSkip.ids), canSkip = !!focusRoutine(f);
+  // machines added for today only, from "הוסף תרגיל" below the list
+  const extra = ui.startSkip.add.map(exById).filter(e => e && !skip.has(e.id));
   const rows = l => l.map(ex => `<div class="card list-item tap pick-row" data-act="begin" data-f="${f}" data-id="${ex.id}">
       ${canSkip ? `<button class="skip-x" data-act="skip-start" data-id="${ex.id}" aria-label="הורד מהאימון">${ico('x')}</button>` : ''}
       ${thumb(ex)}<div class="grow"><b>${esc(ex.name)}</b><div class="muted small">${esc(lastLine(ex))}</div></div>${ico('play', 'go-ic')}
@@ -552,7 +554,8 @@ function screenStartList(f) {
   return `${topbar(f === 'all' ? 'בחירה ידנית' : focusName(f), true)}
     <p class="lead">${warm.length ? 'התחל בחימום, או ישר במכשיר הראשון. השעון מתחיל כשתלחץ "התחל מכשיר".' : 'בחר את המכשיר הראשון. השעון מתחיל כשתלחץ "התחל מכשיר".'}</p>
     ${warm.length && list.length ? `<h2 class="topic">חימום</h2><div class="warm-grid">${warm.map(ex => `<button class="warm tap" data-act="begin" data-f="${f}" data-id="${ex.id}">${thumb(ex)}<b>${esc(ex.name)}</b></button>`).join('')}</div>${focusRoutine(f) ? `<h2 class="topic" style="margin-top:28px">${esc(focusName(f))}</h2>` : ''}` : ''}
-    ${list.length ? (focusRoutine(f) ? slotRows(routineSlots(focusRoutine(f)).map(sl => sl.filter(e => !skip.has(e.id))).filter(sl => sl.length), rows) : byTopic(list).map(([t, l]) => `<h2 class="topic">${t}</h2>${rows(l)}`).join(''))
+    ${list.length ? (focusRoutine(f) ? slotRows(routineSlots(focusRoutine(f)).map(sl => sl.filter(e => !skip.has(e.id))).filter(sl => sl.length), rows) + rows(extra)
+      + `<button class="btn big block" style="margin-top:14px" data-act="start-add">${ico('plus')}<span>הוסף תרגיל</span></button>` : byTopic(list).map(([t, l]) => `<h2 class="topic">${t}</h2>${rows(l)}`).join(''))
       : emptyState('dumbbell', 'אין כאן מכשירים בחדר הכושר הזה')}`;
 }
 
@@ -656,7 +659,8 @@ function nextMachines(a) {
       ${thumb(ex)}<div class="grow"><b>${esc(ex.name)}</b><div class="muted small">${esc(lastLine(ex))}</div></div>${ico('plus', 'go-ic')}
     </div>`).join('');
   // a step is done once any of its options is in the workout; the X takes a machine off this workout only (not off the routine)
-  const slots = (r ? routineSlots(r) : focusList(a.focus, a.gymId).map(e => [e])).filter(sl => !sl.some(e => inWorkout.has(e.id)))
+  const slots = (r ? routineSlots(r) : focusList(a.focus, a.gymId).map(e => [e])).concat((a.extra || []).map(id => [exById(id)]).filter(sl => sl[0]))
+    .filter(sl => !sl.some(e => inWorkout.has(e.id)))
     .map(sl => sl.filter(e => !skip.has(e.id))).filter(sl => sl.length);
   return slots.length ? `<div class="section-head"><h2>המכשיר הבא</h2></div>${slotRows(slots, rows)}` : '';
 }
@@ -1048,10 +1052,10 @@ function renderModal() {
       ${byTopic(list).map(([t, l]) => `<h2 class="topic">${t}</h2>${l.map(ex => `<div class="card list-item tap" data-act="add-entry" data-id="${ex.id}">
         ${thumb(ex)}<div class="grow"><b>${esc(ex.name)}</b><div class="muted small">${esc(ex.muscle || TYPES[ex.type].label)}${inWorkout.has(ex.id) ? ' · כבר באימון' : ''}</div></div>
       </div>`).join('')}`).join('') || `<div class="empty">${S.exercises.length ? 'לא נמצא' : 'עוד אין מכשירים'}</div>`}
-      <div class="btns" style="margin-top:12px">
+      ${a ? `<div class="btns" style="margin-top:12px">
         <button class="btn" data-act="open-catalog">${ico('list')}<span>מהרשימה</span></button>
         <button class="btn" data-act="new-ex-from-workout">${ico('plus')}<span>חדש</span></button>
-      </div>
+      </div>` : ''}
     </div>`;
   } else if (m.type === 'r-pick') {
     // Picking exercises for a routine (or other options for one step): small tiles, three in a row, tap to select
@@ -1424,6 +1428,7 @@ function beginWorkout(f, exId) {
   S.active[uidv].entries = [{ exerciseId: exId, sets: newSetsFor(exId) }];
   S.active[uidv].waiting = true;
   if (ui.startSkip?.f === f && ui.startSkip.ids.length) S.active[uidv].skip = ui.startSkip.ids.filter(id => id !== exId);
+  if (ui.startSkip?.f === f && ui.startSkip.add.length) S.active[uidv].extra = ui.startSkip.add.filter(id => id !== exId);
   ui.startSkip = null;
   save();
   go('#/workout');
@@ -1725,6 +1730,12 @@ const actions = {
   },
   'add-entry': d => {
     const a = myActive();
+    if (!a && ui.startSkip) {  // from the routine's start list, before the workout begins
+      const st = ui.startSkip;
+      st.ids = st.ids.filter(id => id !== d.id);
+      if (!st.add.includes(d.id) && !routineSlots(focusRoutine(st.f) || { exerciseIds: [] }).flat().some(e => e.id === d.id)) st.add.push(d.id);
+      ui.modal = null; renderModal(); render(); return;
+    }
     a.entries.push({ exerciseId: d.id, sets: newSetsFor(d.id) });
     ui.modal = null; save(); render();
     const el = $(`#entry-${a.entries.length - 1}`);
@@ -1740,6 +1751,7 @@ const actions = {
     [a.entries[i], a.entries[j]] = [a.entries[j], a.entries[i]];
     ui.modal = null; save(); render();
   },
+  'start-add': () => { ui.modal = { type: 'pick', split: '' }; renderModal(); },
   'skip-start': d => {
     ui.startSkip.ids.push(d.id);
     render(); toast(`${exById(d.id)?.name || 'המכשיר'} הורד מהאימון הזה`);
