@@ -121,5 +121,31 @@
       <div class="m-legend muted small"><span>מלפנים</span><span>מאחור</span></div>
     </div>`;
   };
+  // Statistics: how much each muscle worked over a period. Every set counts 1 for its primary muscles and ½ for the secondary.
+  // sets = [{ex, n}] (n = number of sets). Returns {score: {muscleId: points}, svg}
+  window.musclesWorked = function (sets) {
+    const score = {};
+    for (const { ex, n } of sets) {
+      if (ex.type === 'stretch' || ex.type === 'cardio') continue;
+      const t = targetsOf(ex);
+      if (!t) continue;
+      t[0].forEach(k => { score[k] = (score[k] || 0) + n; });
+      t[1].forEach(k => { score[k] = (score[k] || 0) + n / 2; });
+    }
+    const max = Math.max(0, ...Object.values(score));
+    // Four shades of the accent colour, relative to the most-worked muscle
+    const lvl = k => !score[k] ? 0 : Math.max(1, Math.ceil(score[k] / max * 4));
+    const B = window.BODY_MAP;
+    const cls = (view, slug, i) => {
+      let best = 0;
+      for (const [k, spots] of Object.entries(WHERE))
+        if (spots.some(([v, s, idx]) => v === view && s === slug && (!idx || idx.includes(i)))) best = Math.max(best, lvl(k));
+      return best ? ' h' + best : '';
+    };
+    const view = v => `<path class="mb" d="${B.outline[v]}"/>` + B[v].map(([slug, paths]) => paths.map((d, i) =>
+      `<path class="${SKIN.includes(slug) ? 'ms' : 'mm' + cls(v, slug, i)}" d="${d}"/>`).join('')).join('');
+    const svg = B ? `<svg class="m-fig" viewBox="20 60 1408 1310" role="img" aria-label="מפת שרירים">${view('front')}${view('back')}</svg>` : '';
+    return { score, svg };
+  };
   window.MUSCLE_NAMES = NAMES;
 })();
