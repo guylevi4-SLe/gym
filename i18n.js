@@ -206,7 +206,7 @@
     'תקופה קודמת': 'Previous period', 'תקופה הבאה': 'Next period',
     'היעד לתקופה': 'goal for this period', 'זמן באימונים': 'Time training', 'סך הכול': 'Total', 'אימון ממוצע': 'Average workout',
     'דקות בכל יום': 'Minutes each day', 'דקות בכל שבוע (לפי תאריך תחילת השבוע)': 'Minutes each week (by the date the week starts)',
-    'כמה הרמת': 'Weight lifted', 'כל המשקלות כפול החזרות, בכל הסטים': 'Every weight times its reps, across all sets',
+    'כמה הרמת': 'Weight lifted', 'בכל סט מכפילים את המשקל במספר החזרות, ומחברים את כל הסטים. נכנסים כל המכשירים והמשקולות, כולל רגליים. אירובי ותרגילי משקל גוף לא נספרים.': 'Each set counts its weight times its reps, and all sets are added up. Every machine and free weight counts, legs included. Cardio and bodyweight exercises are not counted.',
     'אילו שרירים עבדו': 'Muscles worked', 'הכי הרבה:': 'Most:', 'לא עבדת על:': 'Not worked:', 'מעט': 'Less', 'הרבה': 'More',
     'מפת שרירים': 'Muscle map',
     'שיאים אישיים': 'Personal records', 'קודם:': 'Before:', 'אין שיא חדש בתקופה הזו. בפעם הבאה!': 'No new record this period. Next time!',

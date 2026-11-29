@@ -692,9 +692,7 @@ body.dragging { overscroll-behavior: none; }
 
 /* ================= Statistics (from the logo) ================= */
 .brand-btn { position: relative; border: 0; background: none; padding: 0; display: inline-flex; }
-.brand-btn .stat-badge { position: absolute; top: -4px; left: 26px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--accent); color: var(--accent-ink); border: 2px solid var(--bg); font-size: 12px; }
-.brand-btn .stat-badge .i { stroke-width: 2.6; }
+.bag-btn .stats-ic { width: 26px; height: 26px; }
 .st-seg { display: flex; width: 100%; margin: 6px 0 4px; }
 .st-seg button { flex: 1; padding: 10px 0; font-size: 16px; }
 .st-nav { display: flex; align-items: center; justify-content: space-between; margin: 6px 0 12px; }
@@ -736,3 +734,8 @@ body.dragging { overscroll-behavior: none; }
 .st-pr .thumb { width: 46px; height: 46px; }
 .st-pr-v { display: flex; flex-direction: column; align-items: center; color: var(--accent); }
 .st-pr-v b { font-size: 26px; line-height: 1; }
+.st-explain { margin-top: 10px; line-height: 1.5; }
+.st-rows { margin-top: 10px; border-top: 1px solid var(--border); }
+.st-row { display: flex; align-items: baseline; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 15px; }
+.st-row:last-child { border-bottom: 0; }
+.st-row b { min-width: 74px; text-align: end; }

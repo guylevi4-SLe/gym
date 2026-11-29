@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '21.33';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
+const APP_VERSION = '21.34';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
 
 /* ================= Storage (IndexedDB) ================= */
 
@@ -477,6 +477,9 @@ function myNotes() {
 }
 // A notepad in the chosen app colour, next to the bag; outline follows the theme's text colour
 const NOTEPAD = `<svg viewBox="0 0 40 40" class="notepad" aria-hidden="true"> <rect x="7" y="6" width="24" height="29" rx="3.5" style="fill:var(--accent)" stroke="var(--text)" stroke-width="1.2"/> <path d="M7 12h24" style="stroke:color-mix(in srgb, var(--accent) 60%, #000)" stroke-width="2"/> <path d="M12 18h14M12 23h14M12 28h9" style="stroke:color-mix(in srgb, var(--accent) 40%, #000)" stroke-width="1.8" stroke-linecap="round"/> <path d="M12 4v5M19 4v5M26 4v5" stroke="var(--text)" stroke-width="2" stroke-linecap="round"/> <path d="M27.5 31.5l9-12.5 2.6 1.9-9 12.5-3.4 1.6z" style="fill:var(--surface)" stroke="var(--text)" stroke-width="1"/> </svg>`;
+// Statistics: three coloured bars on a baseline, in the same round button as the bag and the notes
+const STATS_ICON = `<svg viewBox="0 0 32 32" class="stats-ic" aria-hidden="true"><rect x="5" y="17" width="6" height="9" rx="1.6" fill="var(--accent)" opacity=".55"/><rect x="13" y="7" width="6" height="19" rx="1.6" fill="var(--accent)"/><rect x="21" y="12" width="6" height="14" rx="1.6" fill="var(--accent)" opacity=".8"/><path d="M3 27.5h26" stroke="var(--text)" stroke-width="2" stroke-linecap="round"/></svg>`;
+const statsButton = () => `<button class="bag-btn stats-btn" data-act="go" data-to="#/stats" aria-label="סטטיסטיקה">${STATS_ICON}</button>`;
 function notesButton() {
   const n = myNotes().length;
   return `<button class="bag-btn notes-btn" data-act="notes-open" aria-label="פתקים">${NOTEPAD}${n ? `<b class="num">${n}</b>` : ''}</button>`;
@@ -491,7 +494,7 @@ function screenHome() {
   else msg = `עוד ${goal - st.count} ${goal - st.count === 1 ? 'אימון' : 'אימונים'} ליעד השבועי`;
 
   // Kept short on purpose: the week at a glance and one big button. Plans live in "תוכניות", past workouts in "היסטוריה".
-  return `<div class="topbar"><div class="top-start"><button class="brand-btn" data-act="go" data-to="#/stats" aria-label="סטטיסטיקה">${brand()}<span class="stat-badge">${ico('chart')}</span></button>${bagButton()}${notesButton()}</div><div class="top-end">${avatar(u)}</div></div>
+  return `<div class="topbar"><div class="top-start"><button class="brand-btn" data-act="go" data-to="#/stats" aria-label="סטטיסטיקה">${brand()}</button>${statsButton()}${bagButton()}${notesButton()}</div><div class="top-end">${avatar(u)}</div></div>
     <h1 class="greet">שלום ${esc(u.name)}</h1>
     <div class="hero hero-sm">
       <div class="hero-top">
@@ -608,11 +611,23 @@ function screenStats() {
 
   // 3. Kilos lifted
   const vol = volumeOf(ws), pvol = volumeOf(pws);
+  // Where the total comes from: kilos per machine, biggest first
+  const perEx = {};
+  for (const w of ws) for (const e of w.entries) {
+    const ex = exById(e.exerciseId);
+    if (!ex || measure(ex) !== 'weight') continue;
+    const r = perEx[ex.id] || (perEx[ex.id] = { ex, kg: 0, sets: 0 });
+    for (const st of e.sets) { const kg = (num(st.weight) || 0) * (num(st.reps) || 0); if (kg) { r.kg += kg; r.sets++; } }
+  }
+  const byEx = Object.values(perEx).filter(r => r.kg).sort((a, b) => b.kg - a.kg);
   const volCard = `<div class="card st-card">
     <div class="st-head">${ico('dumbbell')}<span>כמה הרמת</span></div>
     <div class="st-big"><b class="num" dir="ltr">${fmtBig(vol)}</b><span>ק״ג</span></div>
-    <div class="muted small">כל המשקלות כפול החזרות, בכל הסטים</div>
     ${statDelta(Math.round(vol), Math.round(pvol), kind, fmtBig, 'ק״ג')}
+    <div class="st-explain muted small">בכל סט מכפילים את המשקל במספר החזרות, ומחברים את כל הסטים. נכנסים כל המכשירים והמשקולות, כולל רגליים. אירובי ותרגילי משקל גוף לא נספרים.</div>
+    ${byEx.length ? `<div class="st-rows">${byEx.map(r => `<div class="st-row"><span class="grow">${esc(trName(r.ex.name))}</span>
+      <span class="muted small"><span class="num" dir="ltr">${r.sets}</span> <span>${r.sets === 1 ? 'סט' : 'סטים'}</span></span>
+      <b><span class="num" dir="ltr">${fmtBig(r.kg)}</span> <span class="small">ק״ג</span></b></div>`).join('')}</div>` : ''}
   </div>`;
 
   // 4. Muscles worked
