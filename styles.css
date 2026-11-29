@@ -679,10 +679,13 @@ body.dragging { overscroll-behavior: none; }
 .note-x svg { width: 20px; height: 20px; }
 #note-new { min-height: 64px; font-size: 17px; }
 
-/* X that takes a machine off the current workout only (not off the routine) */
+/* Small X in the top-right corner of a machine row: takes it off the current workout only (not off the routine) */
+.pick-row { position: relative; }
 .skip-x {
-  flex: none; width: 44px; height: 44px; border-radius: 50%; padding: 11px;
-  border: 1px solid var(--border); background: var(--surface-2); color: var(--muted);
+  position: absolute; top: 4px; right: 4px; z-index: 1;
+  width: 26px; height: 26px; border-radius: 50%; padding: 6px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--muted);
   display: grid; place-items: center; cursor: pointer;
 }
+.skip-x::after { content: ""; position: absolute; inset: -9px; }  /* bigger tap area than it looks */
 .skip-x:active { color: var(--danger); border-color: var(--danger); }
