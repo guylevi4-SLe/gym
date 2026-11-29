@@ -198,6 +198,19 @@
     'מעולה! כשיש אימון פעיל תקבל תזכורת כל 10 דקות 🔔': 'Great! While a workout is open you will get a reminder every 10 minutes 🔔',
     'לא הצלחתי להפעיל את ההתראות כרגע. בדוק את הקליטה ונסה שוב': 'Could not turn on notifications right now. Check your connection and try again',
     'התזכורות כבויות בטלפון הזה': 'Reminders are off on this phone',
+    // Statistics
+    'סטטיסטיקה': 'Statistics', 'מספר אימונים': 'Workouts', 'שבוע': 'Week', 'חודש': 'Month', 'רבעון': 'Quarter',
+    'החודש': 'This month', 'הרבעון הזה': 'This quarter',
+    'השבוע שעבר': 'Last week', 'החודש שעבר': 'Last month', 'הרבעון שעבר': 'Last quarter',
+    'לעומת השבוע הקודם': 'vs. the week before', 'לעומת החודש הקודם': 'vs. the month before', 'לעומת הרבעון הקודם': 'vs. the quarter before',
+    'תקופה קודמת': 'Previous period', 'תקופה הבאה': 'Next period',
+    'היעד לתקופה': 'goal for this period', 'זמן באימונים': 'Time training', 'סך הכול': 'Total', 'אימון ממוצע': 'Average workout',
+    'דקות בכל יום': 'Minutes each day', 'דקות בכל שבוע (לפי תאריך תחילת השבוע)': 'Minutes each week (by the date the week starts)',
+    'כמה הרמת': 'Weight lifted', 'כל המשקלות כפול החזרות, בכל הסטים': 'Every weight times its reps, across all sets',
+    'אילו שרירים עבדו': 'Muscles worked', 'הכי הרבה:': 'Most:', 'לא עבדת על:': 'Not worked:', 'מעט': 'Less', 'הרבה': 'More',
+    'מפת שרירים': 'Muscle map',
+    'שיאים אישיים': 'Personal records', 'קודם:': 'Before:', 'אין שיא חדש בתקופה הזו. בפעם הבאה!': 'No new record this period. Next time!',
+    'עוד אין אימונים בתקופה הזו': 'No workouts in this period yet',
   };
 
   // Hebrew words that may appear next to numbers ("3 סטים", "45 דק׳")

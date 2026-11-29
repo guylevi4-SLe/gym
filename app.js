@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '21.32';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
+const APP_VERSION = '21.33';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
 
 /* ================= Storage (IndexedDB) ================= */
 
@@ -397,6 +397,7 @@ const ICONS = {
   palette: '<path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.2-1-1.5-1-2.6 0-1 .8-1.7 1.8-1.7h2.2a3.7 3.7 0 0 0 3.7-3.7C20.5 6.8 16.7 3.5 12 3.5z"/><circle cx="7.8" cy="11" r="1.1" class="fill"/><circle cx="10.5" cy="7.3" r="1.1" class="fill"/><circle cx="15" cy="7.6" r="1.1" class="fill"/>',
   cloud: '<path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.2 4.7 4.7 0 0 0 7 18.5z"/>',
   bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  chart: '<path d="M4 20h16"/><path d="M7 16v-4M12 16V7M17 16v-6"/>',
   phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
 };
 const ico = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -490,7 +491,7 @@ function screenHome() {
   else msg = `עוד ${goal - st.count} ${goal - st.count === 1 ? 'אימון' : 'אימונים'} ליעד השבועי`;
 
   // Kept short on purpose: the week at a glance and one big button. Plans live in "תוכניות", past workouts in "היסטוריה".
-  return `<div class="topbar"><div class="top-start">${brand()}${bagButton()}${notesButton()}</div><div class="top-end">${avatar(u)}</div></div>
+  return `<div class="topbar"><div class="top-start"><button class="brand-btn" data-act="go" data-to="#/stats" aria-label="סטטיסטיקה">${brand()}<span class="stat-badge">${ico('chart')}</span></button>${bagButton()}${notesButton()}</div><div class="top-end">${avatar(u)}</div></div>
     <h1 class="greet">שלום ${esc(u.name)}</h1>
     <div class="hero hero-sm">
       <div class="hero-top">
@@ -520,6 +521,138 @@ function weekStrip() {
       <span>${new Date(t).toLocaleDateString(loc(), { weekday: 'narrow' })}</span><b class="num">${new Date(t).getDate()}</b>${label}</button>`;
   }).join('');
   return `<div class="section-head"><h2>${next ? 'השבוע הבא' : 'השבוע שלי'}</h2><button class="btn sm" data-act="week-flip">${next ? 'השבוע הזה' : 'השבוע הבא'}</button></div><div class="week-strip">${cells}</div>`;
+}
+
+/* ---- Statistics (opened from the logo on the home screen): week, month or quarter, compared with the one before ---- */
+const STAT_PERIODS = { week: 'שבוע', month: 'חודש', quarter: 'רבעון' };
+const STAT_PREV = { week: 'לעומת השבוע הקודם', month: 'לעומת החודש הקודם', quarter: 'לעומת הרבעון הקודם' };
+// [from, to) of the period `off` steps back from the current one
+function statRange(kind, off) {
+  const now = new Date();
+  if (kind === 'week') { const f = new Date(startOfWeek()); f.setDate(f.getDate() + 7 * off); const t = new Date(f); t.setDate(t.getDate() + 7); return [f.getTime(), t.getTime()]; }
+  const step = kind === 'month' ? 1 : 3, m0 = kind === 'month' ? now.getMonth() : Math.floor(now.getMonth() / 3) * 3;
+  return [new Date(now.getFullYear(), m0 + step * off, 1).getTime(), new Date(now.getFullYear(), m0 + step * (off + 1), 1).getTime()];
+}
+function statTitle(kind, off, [from, to]) {
+  if (off === 0) return { week: 'השבוע', month: 'החודש', quarter: 'הרבעון הזה' }[kind];
+  if (off === -1) return { week: 'השבוע שעבר', month: 'החודש שעבר', quarter: 'הרבעון שעבר' }[kind];
+  const o = { day: 'numeric', month: 'short' }, last = new Date(to - DAY);
+  if (kind === 'week') return `${new Date(from).toLocaleDateString(loc(), o)} – ${last.toLocaleDateString(loc(), o)}`;
+  if (kind === 'month') return new Date(from).toLocaleDateString(loc(), { month: 'long', year: 'numeric' });
+  return `${new Date(from).toLocaleDateString(loc(), { month: 'short' })} – ${last.toLocaleDateString(loc(), { month: 'short', year: 'numeric' })}`;
+}
+// Total kilos lifted: weight × reps over every set with a weight
+const volumeOf = ws => ws.reduce((t, w) => t + w.entries.reduce((t2, e) => measure(exById(e.exerciseId)) !== 'weight' ? t2
+  : t2 + e.sets.reduce((t3, s) => t3 + (num(s.weight) || 0) * (num(s.reps) || 0), 0), 0), 0);
+const durOf = w => Math.max(0, (w.end || w.start) - w.start);
+// The heaviest set of each machine in a list of workouts (most reps for bodyweight exercises)
+function bests(ws) {
+  const b = {};
+  for (const w of ws) for (const e of w.entries) {
+    const k = measure(exById(e.exerciseId));
+    if (k !== 'weight' && k !== 'reps') continue;
+    for (const s of e.sets) {
+      const v = k === 'weight' ? (num(s.reps) ? num(s.weight) : null) : num(s.reps);
+      if (v && v > (b[e.exerciseId] || 0)) b[e.exerciseId] = v;
+    }
+  }
+  return b;
+}
+const fmtBig = n => Math.round(n).toLocaleString('en-US');
+// "+2 לעומת השבוע הקודם", numbers kept apart from the words so English mode can translate the phrase
+function statDelta(now, before, kind, fmt = String, unit = '') {
+  const d = now - before;
+  if (!before && !now) return '';
+  const cls = d > 0 ? 'up' : d < 0 ? 'down' : '';
+  return `<div class="st-delta ${cls}"><b class="num" dir="ltr">${d > 0 ? '+' : d < 0 ? '−' : '±'}${fmt(Math.abs(d))}</b>${unit ? ` <span>${unit}</span>` : ''} <span>${STAT_PREV[kind]}</span></div>`;
+}
+function screenStats() {
+  const kind = ui.statKind || 'week', off = ui.statOff || 0;
+  const range = statRange(kind, off), prevRange = statRange(kind, off - 1);
+  const all = myWorkouts();
+  const inR = ([f, t]) => all.filter(w => w.start >= f && w.start < t);
+  const ws = inR(range), pws = inR(prevRange);
+  const days = Math.round((range[1] - range[0]) / DAY);
+  const goal = Math.max(1, Math.round((S.settings.weeklyGoal || 3) * days / 7));
+
+  // 1. How many workouts
+  const pct = Math.min(100, Math.round(ws.length / goal * 100));
+  const countCard = `<div class="card st-card">
+    <div class="st-head">${ico('target')}<span>מספר אימונים</span></div>
+    <div class="st-big"><b class="num" dir="ltr">${ws.length}<small>/${goal}</small></b><span class="muted small">היעד לתקופה</span></div>
+    <div class="st-bar"><i style="width:${pct}%"></i></div>
+    ${statDelta(ws.length, pws.length, kind)}
+  </div>`;
+
+  // 2. Time: total, average, and minutes per day (week) or per week (month, quarter)
+  const total = ws.reduce((t, w) => t + durOf(w), 0), ptotal = pws.reduce((t, w) => t + durOf(w), 0);
+  const buckets = [];
+  if (kind === 'week') for (let i = 0; i < 7; i++) { const f = new Date(range[0]); f.setDate(f.getDate() + i); const t = new Date(f); t.setDate(t.getDate() + 1);
+    buckets.push({ f: f.getTime(), t: t.getTime(), label: f.toLocaleDateString(loc(), { weekday: 'narrow' }) }); }
+  else for (let f = new Date(startOfWeek(new Date(range[0]))); f.getTime() < range[1]; ) { const t = new Date(f); t.setDate(t.getDate() + 7);
+    buckets.push({ f: f.getTime(), t: t.getTime(), label: String(f.getDate()) }); f = t; }
+  const mins = buckets.map(b => Math.round(ws.filter(w => w.start >= b.f && w.start < b.t).reduce((t, w) => t + durOf(w), 0) / 60000));
+  const top = Math.max(1, ...mins), today = Date.now();
+  const bars = `<div class="st-bars ${buckets.length > 8 ? 'many' : ''}">${buckets.map((b, i) => `<div class="st-col ${b.f <= today && today < b.t ? 'now' : ''}">
+      <span class="st-v num">${mins[i] || ''}</span><i style="height:${Math.round(mins[i] / top * 100)}%"></i><span class="st-l">${b.label}</span></div>`).join('')}</div>`;
+  const timeCard = `<div class="card st-card">
+    <div class="st-head">${ico('clock')}<span>זמן באימונים</span></div>
+    <div class="st-pair">
+      <div><b class="num">${fmtDur(total)}</b><span class="muted small">סך הכול</span></div>
+      <div><b class="num">${ws.length ? fmtDur(total / ws.length) : '–'}</b><span class="muted small">אימון ממוצע</span></div>
+    </div>
+    ${bars}
+    <div class="muted small center">${kind === 'week' ? 'דקות בכל יום' : 'דקות בכל שבוע (לפי תאריך תחילת השבוע)'}</div>
+    ${statDelta(Math.round(total / 60000), Math.round(ptotal / 60000), kind, String, 'דק׳')}
+  </div>`;
+
+  // 3. Kilos lifted
+  const vol = volumeOf(ws), pvol = volumeOf(pws);
+  const volCard = `<div class="card st-card">
+    <div class="st-head">${ico('dumbbell')}<span>כמה הרמת</span></div>
+    <div class="st-big"><b class="num" dir="ltr">${fmtBig(vol)}</b><span>ק״ג</span></div>
+    <div class="muted small">כל המשקלות כפול החזרות, בכל הסטים</div>
+    ${statDelta(Math.round(vol), Math.round(pvol), kind, fmtBig, 'ק״ג')}
+  </div>`;
+
+  // 4. Muscles worked
+  const sets = ws.flatMap(w => w.entries.map(e => ({ ex: exById(e.exerciseId), n: e.sets.length }))).filter(s => s.ex);
+  const mw = window.musclesWorked ? musclesWorked(sets) : null;
+  const MAIN = ['chest', 'lats', 'midback', 'lowerback', 'fdelt', 'sdelt', 'rdelt', 'biceps', 'triceps', 'abs', 'glutes', 'quads', 'hams', 'calves'];
+  const nm = k => `<span>${window.MUSCLE_NAMES?.[k] || k}</span>`;
+  const ranked = mw ? Object.entries(mw.score).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k]) => k) : [];
+  const missed = MAIN.filter(k => !mw?.score[k]);
+  const muscleCard = mw ? `<div class="card st-card muscles">
+    <div class="st-head">${ico('flame')}<span>אילו שרירים עבדו</span></div>
+    ${ranked.length ? `<div class="m-names"><span class="muted small">הכי הרבה:</span> <b>${ranked.slice(0, 3).map(nm).join(', ')}</b></div>` : ''}
+    ${mw.svg}
+    <div class="m-legend muted small"><span>מלפנים</span><span>מאחור</span></div>
+    <div class="st-scale muted small"><span>מעט</span><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><span>הרבה</span></div>
+    ${ranked.length && missed.length ? `<div class="st-missed"><span class="muted small">לא עבדת על:</span> ${missed.map(nm).join(', ')}</div>` : ''}
+  </div>` : '';
+
+  // 5. Personal records: the best set this period beats everything before it (a first time is not a record)
+  const before = bests(all.filter(w => w.start < range[0])), during = bests(ws);
+  const prs = Object.entries(during).filter(([id, v]) => before[id] && v > before[id] && exById(id)).map(([id, v]) => ({ ex: exById(id), v, was: before[id] }))
+    .sort((a, b) => (b.v / b.was) - (a.v / a.was));
+  const unit = ex => measure(ex) === 'weight' ? 'ק״ג' : 'חזרות';
+  const prCard = `<div class="card st-card">
+    <div class="st-head">${ico('trophy')}<span>שיאים אישיים</span>${prs.length ? `<b class="st-count num">${prs.length}</b>` : ''}</div>
+    ${prs.length ? prs.map(p => `<div class="st-pr">${thumb(p.ex, 'sm')}<div class="grow"><b>${esc(trName(p.ex.name))}</b>
+        <div class="muted small"><span>קודם:</span> <span class="num" dir="ltr">${fmtNum(p.was)}</span> <span>${unit(p.ex)}</span></div></div>
+        <div class="st-pr-v"><b class="num" dir="ltr">${fmtNum(p.v)}</b><span class="small">${unit(p.ex)}</span></div></div>`).join('')
+      : `<div class="muted small">${ws.length ? 'אין שיא חדש בתקופה הזו. בפעם הבאה!' : 'עוד אין אימונים בתקופה הזו'}</div>`}
+  </div>`;
+
+  return `${topbar('סטטיסטיקה', true)}
+    <div class="seg st-seg">${Object.entries(STAT_PERIODS).map(([k, l]) => `<button class="${k === kind ? 'on' : ''}" data-act="stat-kind" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="st-nav">
+      <button class="btn sm ghost" data-act="stat-off" data-v="-1" aria-label="תקופה קודמת">${ico('back', 'flip')}</button>
+      <b>${statTitle(kind, off, range)}</b>
+      <button class="btn sm ghost" data-act="stat-off" data-v="1" aria-label="תקופה הבאה" ${off >= 0 ? 'disabled' : ''}>${ico('next', 'flip')}</button>
+    </div>
+    ${ws.length ? countCard + timeCard + volCard + muscleCard + prCard
+      : countCard + emptyState('history', 'עוד אין אימונים בתקופה הזו')}`;
 }
 
 /* ---- Starting a workout: pick what it's about, then the first machine (the clock starts there) ---- */
@@ -1323,11 +1456,11 @@ function render() {
     exercises: screenExercises, exercise: () => screenExercise(r.id),
     'exercise-new': () => screenExerciseEdit(null), 'exercise-edit': () => screenExerciseEdit(r.id),
     routines: screenRoutines, routine: () => screenRoutineEdit(r.id), 'routine-view': () => screenRoutineView(r.id),
-    history: screenHistory, users: screenUsers,
+    history: screenHistory, users: screenUsers, stats: screenStats,
   };
   app.innerHTML = (screens[r.name] || screenHome)();
 
-  const tab = { home: 'home', start: 'home', workout: r.id ? 'history' : 'home', exercises: 'exercises', exercise: 'exercises', 'exercise-new': 'exercises', 'exercise-edit': 'exercises', routines: 'routines', routine: 'routines', 'routine-view': 'routines', history: 'history' }[r.name];
+  const tab = { home: 'home', start: 'home', workout: r.id ? 'history' : 'home', exercises: 'exercises', exercise: 'exercises', 'exercise-new': 'exercises', 'exercise-edit': 'exercises', routines: 'routines', routine: 'routines', 'routine-view': 'routines', history: 'history', stats: 'home' }[r.name];
   const tabs = [['home', 'home', 'בית'], ['exercises', 'dumbbell', 'מכשירים'], ['routines', 'plan', 'תוכניות'], ['history', 'history', 'היסטוריה']];
   $('#nav').innerHTML = tabs.map(([k, ic, l]) => `<a href="#/${k}" class="${tab === k ? 'on' : ''}"><span class="pill">${ico(ic)}</span><span>${l}</span></a>`).join('');
   $('#banner').innerHTML = myActive() && !(r.name === 'workout' && !r.id) ? `<div data-act="go-workout">${ico('dumbbell')}<span>אימון פעיל</span> · <span data-elapsed></span> · <span>לחץ לחזרה</span></div>` : '';
@@ -1541,6 +1674,8 @@ const actions = {
 
   'pick-gym': () => { ui.modal = { type: 'gym' }; renderModal(); },
   'week-flip': () => { ui.nextWeek = !ui.nextWeek; render(); },
+  'stat-kind': d => { ui.statKind = d.v; ui.statOff = 0; render(); },
+  'stat-off': d => { ui.statOff = Math.min(0, (ui.statOff || 0) + +d.v); render(); },
   'plan-new': d => {
     // from the week strip: that day at 18:00, or the next round hour if today is already past it
     const t = d.day ? new Date(+d.day) : new Date(); if (!d.day) t.setDate(t.getDate() + 1); t.setHours(18, 0, 0, 0);
