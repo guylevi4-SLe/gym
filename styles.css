@@ -741,3 +741,21 @@ body.dragging { overscroll-behavior: none; }
 .st-row { display: flex; align-items: baseline; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 15px; }
 .st-row:last-child { border-bottom: 0; }
 .st-row b { min-width: 74px; text-align: end; }
+
+/* ================= Wide screens (computer, tablet) =================
+   Phones never reach this width, so the phone layout stays exactly as it is.
+   On a wide screen everything lives in one centered column, like the phone. */
+@media (min-width: 700px) {
+  #nav {
+    max-width: 640px; margin-inline: auto;
+    border: 1px solid var(--border); border-bottom: 0; border-radius: 22px 22px 0 0;
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, .06);
+  }
+  #banner:not(:empty) { max-width: 640px; margin-inline: auto; border-radius: 0 0 18px 18px; }
+  #rest:not(:empty) { max-width: 620px; margin-inline: auto; }
+  #toast:not(:empty) { max-width: 460px; margin-inline: auto; }
+  .tile.mini .thumb .ic { max-width: 92px; max-height: 70px; }
+  .tile .thumb .ic { max-height: 100px; }
+  .tap:hover, .btn:hover, .chip:hover, #nav a:hover { filter: brightness(1.04); }
+  #nav a:hover:not(.on) .pill { background: color-mix(in srgb, var(--text) 6%, transparent); }
+}
