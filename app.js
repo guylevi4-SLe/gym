@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '21.27';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
+const APP_VERSION = '21.28';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
 
 /* ================= Storage (IndexedDB) ================= */
 
@@ -646,12 +646,14 @@ function screenWorkout() {
 // The machines of the workout's focus that aren't in it yet, one tap adds the next one
 function nextMachines(a) {
   if (!a.focus || a.past) return '';
-  const inWorkout = new Set(a.entries.map(e => e.exerciseId)), r = focusRoutine(a.focus);
+  const inWorkout = new Set(a.entries.map(e => e.exerciseId)), skip = new Set(a.skip || []), r = focusRoutine(a.focus);
   const rows = l => l.map(ex => `<div class="card list-item tap pick-row" data-act="add-entry" data-id="${ex.id}">
+      <button class="skip-x" data-act="skip-next" data-id="${ex.id}" aria-label="הורד מהאימון">${ico('x')}</button>
       ${thumb(ex)}<div class="grow"><b>${esc(ex.name)}</b><div class="muted small">${esc(lastLine(ex))}</div></div>${ico('plus', 'go-ic')}
     </div>`).join('');
-  // a step is done once any of its options is in the workout
-  const slots = (r ? routineSlots(r) : focusList(a.focus, a.gymId).map(e => [e])).filter(sl => !sl.some(e => inWorkout.has(e.id)));
+  // a step is done once any of its options is in the workout; the X takes a machine off this workout only (not off the routine)
+  const slots = (r ? routineSlots(r) : focusList(a.focus, a.gymId).map(e => [e])).filter(sl => !sl.some(e => inWorkout.has(e.id)))
+    .map(sl => sl.filter(e => !skip.has(e.id))).filter(sl => sl.length);
   return slots.length ? `<div class="section-head"><h2>המכשיר הבא</h2></div>${slotRows(slots, rows)}` : '';
 }
 
@@ -708,6 +710,7 @@ function entryCard(e, i) {
       </div>
       ${photos[ex.id] ? `<button class="del-set" data-act="photo-open" data-id="${ex.id}" aria-label="תמונה">${ico('camera')}</button>` : ''}
       <button class="del-set" data-act="entry-menu" data-i="${i}" aria-label="אפשרויות">${ico('more')}</button>
+      <button class="skip-x" data-act="entry-x" data-i="${i}" aria-label="הורד מהאימון">${ico('x')}</button>
     </div>
     ${machineClock(e, i)}
     ${timed(kind) ? timedFields(e, i, fields, cols) : `<table class="sets">
@@ -1731,6 +1734,20 @@ const actions = {
     const a = myActive(), i = +d.i, j = i + +d.d;
     [a.entries[i], a.entries[j]] = [a.entries[j], a.entries[i]];
     ui.modal = null; save(); render();
+  },
+  'skip-next': d => {
+    const a = myActive(), ex = exById(d.id);
+    a.skip = [...new Set([...(a.skip || []), d.id])];
+    save(); render(); toast(`${ex?.name || 'המכשיר'} הורד מהאימון הזה`);
+  },
+  // X on a machine in the workout: asks first only if something was already logged on it
+  'entry-x': async d => {
+    const a = myActive(), i = +d.i, e = a.entries[i];
+    if (!e) return;
+    if ((e.sets.some(s => s.done) || e.ms || e.on) && !await ask(`להוריד את ${exById(e.exerciseId)?.name || 'המכשיר'} מהאימון? מה שרשמת עליו לא יישמר.`, 'הורד')) return;
+    a.entries.splice(i, 1);
+    if (!a.entries.some(x => x.exerciseId === e.exerciseId)) a.skip = [...new Set([...(a.skip || []), e.exerciseId])];
+    save(); render();
   },
   'entry-remove': d => { myActive().entries.splice(+d.i, 1); ui.modal = null; save(); render(); },
   'add-set': d => {
