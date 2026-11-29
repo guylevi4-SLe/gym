@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '21.36';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
+const APP_VERSION = '21.37';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
 
 /* ================= Storage (IndexedDB) ================= */
 
@@ -2153,7 +2153,8 @@ document.addEventListener('pointermove', e => {
     el.parentNode.insertBefore(el, tiles.indexOf(under) > tiles.indexOf(el) ? under.nextSibling : under);
   }
   const b = el.getBoundingClientRect();
-  el.style.transform = `translate(${e.clientX - (b.left + b.width / 2)}px, ${e.clientY - (b.top + b.height / 2)}px) scale(1.05)`;
+  const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;  // the page is zoomed on big computer screens
+  el.style.transform = `translate(${(e.clientX - (b.left + b.width / 2)) / z}px, ${(e.clientY - (b.top + b.height / 2)) / z}px) scale(1.05)`;
 });
 document.addEventListener('pointerup', rDragEnd);
 document.addEventListener('pointercancel', rDragEnd);
