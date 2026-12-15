@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '21.38';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
+const APP_VERSION = '22.0';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
 
 /* ================= Storage (IndexedDB) ================= */
 
@@ -300,6 +300,18 @@ function weekStats() {
   const ws = myWorkouts().filter(w => w.start >= from);
   return { count: ws.length, minutes: Math.round(ws.reduce((t, w) => t + (w.end - w.start), 0) / 60000) };
 }
+// The workouts where some machine beat its best from every earlier workout (a first time is not a record)
+function prWorkouts(ws = myWorkouts()) {
+  const out = new Set(), best = {};
+  for (const w of [...ws].sort((a, b) => a.start - b.start)) {
+    const b = bests([w]);
+    if (Object.entries(b).some(([id, v]) => best[id] && v > best[id])) out.add(w.id);
+    for (const [id, v] of Object.entries(b)) if (!best[id] || v > best[id]) best[id] = v;
+  }
+  return out;
+}
+// The "paper" look (green and white, the default since v22): flat, lines instead of cards, big numbers
+const paper = () => document.documentElement.dataset.palette === 'paper';
 function streakWeeks() {
   const goal = S.settings.weeklyGoal || 1;
   let n = 0, wk = startOfWeek();
@@ -491,6 +503,7 @@ function screenHome() {
   else msg = `עוד ${goal - st.count} ${goal - st.count === 1 ? 'אימון' : 'אימונים'} ליעד השבועי`;
 
   // Kept short on purpose: the week at a glance and one big button. Plans live in "תוכניות", past workouts in "היסטוריה".
+  if (paper()) return homePaper(u, a, st, goal, streak, today, msg);
   return `<div class="topbar"><div class="top-start"><button class="brand-btn" data-act="go" data-to="#/stats" aria-label="סטטיסטיקה">${brand()}<span class="stat-badge">${ico('chart')}</span></button>${bagButton()}${notesButton()}</div><div class="top-end">${avatar(u)}</div></div>
     <h1 class="greet">שלום ${esc(u.name)}</h1>
     <div class="hero hero-sm">
@@ -504,6 +517,28 @@ function screenHome() {
         : `<button class="btn primary huge cta" data-act="go" data-to="#/start">${ico('play')}<span>התחל אימון</span></button>`}
     ${weekStrip()}
     ${!a && today.length ? `<div class="section-head"><h2>מתוכנן להיום</h2></div>${today.map(planRow).join('')}` : ''}`;
+}
+
+// Home in the paper look: the week's count as one big number, a bar per workout of the goal, the start button says what starts
+function homePaper(u, a, st, goal, streak, today, msg) {
+  const plan = !a && today[0], r = plan && S.routines.find(r => r.id === plan.routineId), g = gymById(plan?.gymId || curGymId());
+  const sub = [r && r.name, g && g.name].filter(Boolean).map(esc).join(' · ');
+  const last = myWorkouts()[0];
+  const segs = Math.min(goal, 7);
+  return `<div class="topbar"><div class="top-start"><button class="brand-btn" data-act="go" data-to="#/stats" aria-label="סטטיסטיקה">${brand()}<span class="stat-badge">${ico('chart')}</span></button>${bagButton()}${notesButton()}</div><div class="top-end">${avatar(u)}</div></div>
+    <div class="p-date">${new Date().toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+    <h1 class="greet">שלום ${esc(u.name)}</h1>
+    <div class="p-score">
+      <b class="num" dir="ltr">${st.count}<small>/${goal}</small></b>
+      <div class="grow"><div class="hero-label">השבוע</div><div class="hero-msg">${msg}</div>
+        ${streak ? `<div class="muted small" style="margin-top:4px"><span class="num">${streak}</span> <span>שבועות ברצף</span></div>` : ''}</div>
+    </div>
+    <div class="p-segs">${Array.from({ length: segs }, (_, i) => `<i class="${i < Math.min(st.count, segs) ? 'on' : ''}"></i>`).join('')}</div>
+    ${a ? `<button class="btn primary huge cta p-cta" data-act="go-workout"><span class="p-cta-t"><span>המשך אימון</span><small data-elapsed></small></span>${ico('next', 'flip')}</button>`
+        : `<button class="btn primary huge cta p-cta" data-act="go" data-to="#/start"><span class="p-cta-t"><span>התחל אימון</span>${sub ? `<small>${sub}</small>` : ''}</span>${ico('next', 'flip')}</button>`}
+    ${weekStrip()}
+    ${!a && today.length ? `<div class="section-head"><h2>מתוכנן להיום</h2></div>${today.map(planRow).join('')}` : ''}
+    ${last ? `<div class="section-head"><h2>אימון אחרון</h2></div>${workoutRow(last)}` : ''}`;
 }
 
 // This week, Sunday to Saturday: ✓ on days trained, the planned routine on days ahead. An empty day opens a new plan for it
@@ -765,13 +800,13 @@ function gymChip() {
 }
 
 const wName = w => w.name || S.routines.find(r => r.id === w.routineId)?.name || '';
-function workoutRow(w) {
+function workoutRow(w, prs) {
   const sets = w.entries.reduce((t, e) => t + e.sets.length, 0);
   const names = w.entries.map(e => exById(e.exerciseId)?.name).filter(Boolean);
   return `<div class="card tap list-item" data-act="go" data-to="#/workout/${w.id}">
     ${dateTile(w.start)}
     <div class="grow">
-      <div class="row between"><span class="card-title">${fmtDate(w.start)}${wName(w) ? ` · <span>${esc(wName(w))}</span>` : ''}</span>${ico('next', 'flip muted')}</div>
+      <div class="row between"><span class="card-title">${fmtDate(w.start)}${wName(w) ? ` · <span>${esc(wName(w))}</span>` : ''}${prs?.has(w.id) ? ` <span class="pr-tag">שיא</span>` : ''}</span>${ico('next', 'flip muted')}</div>
       <div class="meta"><span>${ico('clock')}${fmtDur(w.end - w.start)}</span><span>${ico('list')}${sets} סטים</span>${gymById(w.gymId) ? `<span>${ico('pin')}${esc(gymById(w.gymId).name)}</span>` : ''}</div>
       <div class="muted small" style="margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(names.map(trName).join(' · ')) || '—'}</div>
     </div>
@@ -787,7 +822,7 @@ function screenWorkout() {
       <button class="btn primary" data-act="finish-workout">${ico('check')}<span>${a.past ? 'שמור אימון' : 'סיים אימון'}</span></button>
     </div>
     ${cloudUser && !a.past && pushOn === false && pushSupported() ? `<button class="btn block" style="margin-bottom:12px" data-act="push-on">${ico('bell')}<span>תזכיר לי כל 10 דקות שהאימון פתוח</span></button>` : ''}
-    ${a.entries.length ? a.entries.map((e, i) => entryCard(e, i)).join('') : emptyState('dumbbell', 'הוסף את התרגיל או המכשיר הראשון')}
+    ${a.entries.length ? a.entries.map((e, i) => entryCard(e, i, a.past ? 0 : a.entries.length + nextSlots(a).length)).join('') : emptyState('dumbbell', 'הוסף את התרגיל או המכשיר הראשון')}
     ${nextMachines(a)}
     <div class="stack" style="margin-top:14px">
       <button class="btn big" data-act="pick-exercise">${ico('plus')}<span>${a.focus && !a.past ? 'הוסף תרגיל אחר' : 'הוסף תרגיל'}</span></button>
@@ -796,17 +831,22 @@ function screenWorkout() {
 }
 
 // The machines of the workout's focus that aren't in it yet, one tap adds the next one
+// The routine's steps not done yet in this workout (each step is a list of options)
+function nextSlots(a) {
+  if (!a.focus || a.past) return [];
+  const inWorkout = new Set(a.entries.map(e => e.exerciseId)), skip = new Set(a.skip || []), r = focusRoutine(a.focus);
+  return (r ? routineSlots(r) : focusList(a.focus, a.gymId).map(e => [e])).concat((a.extra || []).map(id => [exById(id)]).filter(sl => sl[0]))
+    .filter(sl => !sl.some(e => inWorkout.has(e.id)))
+    .map(sl => sl.filter(e => !skip.has(e.id))).filter(sl => sl.length);
+}
 function nextMachines(a) {
   if (!a.focus || a.past) return '';
-  const inWorkout = new Set(a.entries.map(e => e.exerciseId)), skip = new Set(a.skip || []), r = focusRoutine(a.focus);
   const rows = l => l.map(ex => `<div class="card list-item tap pick-row" data-act="add-entry" data-id="${ex.id}">
       <button class="skip-x" data-act="skip-next" data-id="${ex.id}" aria-label="הורד מהאימון">${ico('x')}</button>
       ${thumb(ex)}<div class="grow"><b>${esc(ex.name)}</b><div class="muted small">${esc(lastLine(ex))}</div></div>${ico('plus', 'go-ic')}
     </div>`).join('');
   // a step is done once any of its options is in the workout; the X takes a machine off this workout only (not off the routine)
-  const slots = (r ? routineSlots(r) : focusList(a.focus, a.gymId).map(e => [e])).concat((a.extra || []).map(id => [exById(id)]).filter(sl => sl[0]))
-    .filter(sl => !sl.some(e => inWorkout.has(e.id)))
-    .map(sl => sl.filter(e => !skip.has(e.id))).filter(sl => sl.length);
+  const slots = nextSlots(a);
   return slots.length ? `<div class="section-head"><h2>המכשיר הבא</h2></div>${slotRows(slots, rows)}` : '';
 }
 
@@ -841,7 +881,7 @@ function stopMachine(e) {
   if (ex && timed(measure(ex)) && s) { s.minutes = Math.max(1, Math.round(e.ms / 60000)); s.done = true; }
 }
 
-function entryCard(e, i) {
+function entryCard(e, i, total = 0) {
   const ex = exById(e.exerciseId);
   if (!ex) return '';
   const kind = measure(ex);
@@ -854,6 +894,7 @@ function entryCard(e, i) {
     <div class="ex-head">
       ${thumb(ex)}
       <div class="grow">
+        ${total > 1 ? `<div class="ex-count"><span>תרגיל</span> <span class="num">${i + 1}</span> <span>מתוך</span> <span class="num">${total}</span></div>` : ''}
         <b>${esc(ex.name)}</b>
         ${tipOf(ex) ? `<div class="last tip-line">${ico('bolt')}<span>${esc(tipOf(ex))}</span></div>` : ''}
         <div class="last">${ico('last')}<span>${last ? `בפעם הקודמת (${fmtDate(last.date)}${esc(lastGym(ex, last))}): ${esc(setsSummary(last.sets, kind))}` : 'פעם ראשונה על התרגיל הזה'}</span></div>
@@ -1074,20 +1115,20 @@ function screenHistory() {
   const ws = myWorkouts();
   const monthFrom = new Date(); monthFrom.setDate(1); monthFrom.setHours(0, 0, 0, 0);
   const month = ws.filter(w => w.start >= monthFrom.getTime());
-  const st = weekStats();
+  const prs = prWorkouts(ws), monthMs = month.reduce((t, w) => t + durOf(w), 0);
   let lastMonth = '';
   return `${topbar('היסטוריה')}
     <button class="btn block" style="margin-bottom:12px" data-act="past-new">${ico('plus')}<span>הוסף אימון שכבר עשיתי</span></button>
     <div class="stats">
-      <div class="stat"><b>${st.count}</b><span>השבוע</span></div>
-      <div class="stat"><b>${month.length}</b><span>החודש</span></div>
-      <div class="stat"><b>${ws.length}</b><span>סה״כ</span></div>
+      <div class="stat"><b>${month.length}</b><span>אימונים החודש</span></div>
+      <div class="stat"><b dir="ltr">${Math.floor(monthMs / 36e5)}:${String(Math.round(monthMs / 6e4) % 60).padStart(2, '0')}</b><span>שעות החודש</span></div>
+      <div class="stat"><b>${month.filter(w => prs.has(w.id)).length}</b><span>שיאים החודש</span></div>
     </div>
     ${ws.length ? ws.map(w => {
       const m = new Date(w.start).toLocaleDateString(loc(), { month: 'long', year: 'numeric' });
       const head = m !== lastMonth ? `<h2>${m}</h2>` : '';
       lastMonth = m;
-      return head + workoutRow(w);
+      return head + workoutRow(w, prs);
     }).join('') : emptyState('history', 'כאן יופיעו האימונים שלך')}`;
 }
 
@@ -1140,7 +1181,7 @@ function screenUsers() {
     </label>
     ${cloud ? pushSettingsCard() : ''}
     <h2>צבעים</h2>
-    <div class="chips">${[['gold', 'שחור וזהב'], ['goldlight', 'לבן וזהב'], ['blue', 'כחול'], ['green', 'ירוק']].map(([v, l]) => `<button class="chip ${(document.documentElement.dataset.palette || 'goldlight') === v ? 'on' : ''}" data-act="palette" data-v="${v}"><span style="width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.75);background:${{ blue: '#3b82f6', gold: '#f5c518', goldlight: 'linear-gradient(135deg, #fff 50%, #c99700 50%)', green: '#34d399' }[v]}"></span><span>${l}</span></button>`).join('')}</div>
+    <div class="chips">${[['paper', 'ירוק ולבן'], ['gold', 'שחור וזהב'], ['goldlight', 'לבן וזהב'], ['blue', 'כחול'], ['green', 'ירוק']].map(([v, l]) => `<button class="chip ${(document.documentElement.dataset.palette || 'paper') === v ? 'on' : ''}" data-act="palette" data-v="${v}"><span style="width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.75);background:${{ paper: 'linear-gradient(135deg, #fff 50%, #127a57 50%)', blue: '#3b82f6', gold: '#f5c518', goldlight: 'linear-gradient(135deg, #fff 50%, #c99700 50%)', green: '#34d399' }[v]}"></span><span>${l}</span></button>`).join('')}</div>
     <h2>גיבוי</h2>
     ${cloud ? `<p class="muted small" style="margin-top:0">הנתונים שלך נשמרים בענן. אפשר גם לשמור עותק כקובץ.</p>
     <div class="btns"><button class="btn" data-act="export">${ico('download')}<span>שמור גיבוי</span></button></div>`
@@ -1655,7 +1696,7 @@ const actions = {
   lang: d => { window.setLang?.(d.v); render(); },
   palette: d => {
     document.documentElement.dataset.palette = d.v;
-    document.querySelector('meta[name=theme-color]').content = d.v === 'goldlight' ? '#f5f3ee' : '#090909';
+    document.querySelector('meta[name=theme-color]').content = { goldlight: '#f5f3ee', paper: '#f5f6f2' }[d.v] || '#090909';
     try { localStorage.setItem('gym-palette', d.v); } catch (e) {}
     render();
   },
