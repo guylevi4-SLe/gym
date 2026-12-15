@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '21.37';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
+const APP_VERSION = '21.38';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
 
 /* ================= Storage (IndexedDB) ================= */
 
@@ -1535,13 +1535,15 @@ function targetFields(ex, titled) {
 }
 function newSetsFor(exId) {
   const ex = exById(exId), kind = measure(ex);
-  const t = myTarget(ex);
+  const t = myTarget(ex), last = lastPerformance(exId);
+  // a target fills what it has; anything it leaves empty comes from last time, set by set
   if (t && Object.values(t).some(v => v != null)) {
-    if (timed(kind)) return [{ minutes: t.minutes ?? null, km: t.km ?? null, done: false }];
-    const one = kind === 'reps' ? { reps: t.reps ?? null } : { weight: t.weight ?? null, reps: t.reps ?? null };
-    return Array.from({ length: Math.max(1, Math.min(10, t.sets || 3)) }, () => ({ ...one, done: false }));
+    const ls = last?.sets || [], at = j => ls[Math.min(j, ls.length - 1)] || {};
+    if (timed(kind)) return [{ minutes: t.minutes ?? ls[0]?.minutes ?? null, km: t.km ?? ls[0]?.km ?? null, done: false }];
+    const n = Math.max(1, Math.min(10, t.sets || ls.length || 3));
+    return Array.from({ length: n }, (_, j) => kind === 'reps' ? { reps: t.reps ?? at(j).reps ?? null, done: false }
+      : { weight: t.weight ?? at(j).weight ?? null, reps: t.reps ?? at(j).reps ?? null, done: false });
   }
-  const last = lastPerformance(exId);
   if (last) return last.sets.map(s => ({ ...s, done: false }));
   const blank = timed(kind) ? { minutes: null, km: null } : kind === 'reps' ? { reps: null } : { weight: null, reps: null };
   return Array.from({ length: timed(kind) ? 1 : 3 }, () => ({ ...blank, done: false }));
