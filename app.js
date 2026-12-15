@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '22.0';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
+const APP_VERSION = '22.1';  // shown in settings; bump the minor (20.2, 20.3…) each release, together with ?v= in index.html and CACHE in sw.js
 
 /* ================= Storage (IndexedDB) ================= */
 
@@ -310,8 +310,6 @@ function prWorkouts(ws = myWorkouts()) {
   }
   return out;
 }
-// The "paper" look (green and white, the default since v22): flat, lines instead of cards, big numbers
-const paper = () => document.documentElement.dataset.palette === 'paper';
 function streakWeeks() {
   const goal = S.settings.weeklyGoal || 1;
   let n = 0, wk = startOfWeek();
@@ -453,14 +451,6 @@ function screenOnboarding() {
   </div>`;
 }
 
-// Weekly goal ring for the home screen
-function ring(done, goal) {
-  const C = 2 * Math.PI * 50, f = Math.min(1, done / Math.max(1, goal));
-  return `<div class="ring"><svg viewBox="0 0 120 120"><defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient></defs>
-    <circle class="track" cx="60" cy="60" r="50"/><circle class="val" cx="60" cy="60" r="50" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - f)).toFixed(1)}" ${f ? '' : 'stroke-opacity="0"'}/></svg>
-    <div class="txt"><b class="num" dir="ltr">${done}<small style="font-size:20px;opacity:.55">/${goal}</small></b><span>אימונים</span></div></div>`;
-}
-
 /* ---- Gym bag: a checklist of what to bring, kept per user; reset clears the ticks, the items stay ---- */
 // Items that older versions put in every list; they are dropped once, items the user added stay
 const BAG_OLD_DEFAULTS = ['מגבת', 'בקבוק מים', 'אוזניות', 'מנעול', 'בגדים להחלפה', 'נעלי ספורט'];
@@ -503,23 +493,10 @@ function screenHome() {
   else msg = `עוד ${goal - st.count} ${goal - st.count === 1 ? 'אימון' : 'אימונים'} ליעד השבועי`;
 
   // Kept short on purpose: the week at a glance and one big button. Plans live in "תוכניות", past workouts in "היסטוריה".
-  if (paper()) return homePaper(u, a, st, goal, streak, today, msg);
-  return `<div class="topbar"><div class="top-start"><button class="brand-btn" data-act="go" data-to="#/stats" aria-label="סטטיסטיקה">${brand()}<span class="stat-badge">${ico('chart')}</span></button>${bagButton()}${notesButton()}</div><div class="top-end">${avatar(u)}</div></div>
-    <h1 class="greet">שלום ${esc(u.name)}</h1>
-    <div class="hero hero-sm">
-      <div class="hero-top">
-        ${ring(st.count, goal)}
-        <div class="grow"><div class="hero-label">השבוע</div><div class="hero-msg">${msg}</div>
-          ${streak ? `<div class="muted small" style="margin-top:6px">${ico('flame')} <span class="num">${streak}</span> <span>שבועות ברצף</span></div>` : ''}</div>
-      </div>
-    </div>
-    ${a ? `<button class="btn primary huge cta" data-act="go-workout">${ico('play')}<span>המשך אימון</span><small data-elapsed></small></button>`
-        : `<button class="btn primary huge cta" data-act="go" data-to="#/start">${ico('play')}<span>התחל אימון</span></button>`}
-    ${weekStrip()}
-    ${!a && today.length ? `<div class="section-head"><h2>מתוכנן להיום</h2></div>${today.map(planRow).join('')}` : ''}`;
+  return homePaper(u, a, st, goal, streak, today, msg);
 }
 
-// Home in the paper look: the week's count as one big number, a bar per workout of the goal, the start button says what starts
+// Home: the week's count as one big number, a bar per workout of the goal, the start button says what starts
 function homePaper(u, a, st, goal, streak, today, msg) {
   const plan = !a && today[0], r = plan && S.routines.find(r => r.id === plan.routineId), g = gymById(plan?.gymId || curGymId());
   const sub = [r && r.name, g && g.name].filter(Boolean).map(esc).join(' · ');
@@ -1181,7 +1158,7 @@ function screenUsers() {
     </label>
     ${cloud ? pushSettingsCard() : ''}
     <h2>צבעים</h2>
-    <div class="chips">${[['paper', 'ירוק ולבן'], ['gold', 'שחור וזהב'], ['goldlight', 'לבן וזהב'], ['blue', 'כחול'], ['green', 'ירוק']].map(([v, l]) => `<button class="chip ${(document.documentElement.dataset.palette || 'paper') === v ? 'on' : ''}" data-act="palette" data-v="${v}"><span style="width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.75);background:${{ paper: 'linear-gradient(135deg, #fff 50%, #127a57 50%)', blue: '#3b82f6', gold: '#f5c518', goldlight: 'linear-gradient(135deg, #fff 50%, #c99700 50%)', green: '#34d399' }[v]}"></span><span>${l}</span></button>`).join('')}</div>
+    <div class="chips">${[['paper', 'ירוק ולבן'], ['mono', 'שחור ולבן'], ['gold', 'שחור וזהב'], ['goldlight', 'לבן וזהב'], ['blue', 'כחול'], ['green', 'ירוק']].map(([v, l]) => `<button class="chip ${(document.documentElement.dataset.palette || 'paper') === v ? 'on' : ''}" data-act="palette" data-v="${v}"><span style="width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.75);background:${{ paper: 'linear-gradient(135deg, #fff 50%, #127a57 50%)', mono: 'linear-gradient(135deg, #fff 50%, #111 50%)', blue: '#3b82f6', gold: '#f5c518', goldlight: 'linear-gradient(135deg, #fff 50%, #c99700 50%)', green: '#34d399' }[v]}"></span><span>${l}</span></button>`).join('')}</div>
     <h2>גיבוי</h2>
     ${cloud ? `<p class="muted small" style="margin-top:0">הנתונים שלך נשמרים בענן. אפשר גם לשמור עותק כקובץ.</p>
     <div class="btns"><button class="btn" data-act="export">${ico('download')}<span>שמור גיבוי</span></button></div>`
@@ -1696,7 +1673,7 @@ const actions = {
   lang: d => { window.setLang?.(d.v); render(); },
   palette: d => {
     document.documentElement.dataset.palette = d.v;
-    document.querySelector('meta[name=theme-color]').content = { goldlight: '#f5f3ee', paper: '#f5f6f2' }[d.v] || '#090909';
+    document.querySelector('meta[name=theme-color]').content = { goldlight: '#f5f3ee', paper: '#f5f6f2', mono: '#fafafa' }[d.v] || '#090909';
     try { localStorage.setItem('gym-palette', d.v); } catch (e) {}
     render();
   },
